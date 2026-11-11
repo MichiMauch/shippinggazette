@@ -16,9 +16,9 @@ OUTPUT_DIR = Path(__file__).parent / "output"
 # How many days back to collect commits
 DAYS_BACK = int(os.getenv("CHRONICLE_DAYS_BACK", "7"))
 
-# OpenAI settings
-OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
-OPENAI_MODEL = os.getenv("CHRONICLE_MODEL", "gpt-4.1")
+# Anthropic settings
+ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
+ANTHROPIC_MODEL = os.getenv("ANTHROPIC_MODEL", "claude-haiku-5-5")
 
 # GitHub API
 GITHUB_TOKEN = os.getenv("GITHUB_TOKEN", "")

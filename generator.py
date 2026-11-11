@@ -1,11 +1,13 @@
 """LLM-based newspaper article generator."""
 
 import json
-from openai import OpenAI
+import re
 
-from config import OPENAI_API_KEY, OPENAI_MODEL, CHRONICLE_TITLE, AUTHOR_NAME, DAYS_BACK
+import anthropic
 
-client = OpenAI(api_key=OPENAI_API_KEY)
+from config import ANTHROPIC_API_KEY, ANTHROPIC_MODEL, CHRONICLE_TITLE, AUTHOR_NAME, DAYS_BACK
+
+client = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY or None)
 
 STYLE_RULES = """Schreibe auf Deutsch, im Stil einer seriösen Zeitung aber mit einem Augenzwinkern.
 Verwende Zeitungsjargon: "Quellen berichten...", "Insider bestätigen...", "Exklusiv:", etc.
@@ -70,18 +72,38 @@ Regeln:
 """
 
 
+def _parse_json(text: str) -> dict:
+    """Extract the JSON object from the model output (tolerates code fences / surrounding text)."""
+    text = text.strip()
+    fence = re.search(r"```(?:json)?\s*(.*?)```", text, re.DOTALL)
+    if fence:
+        text = fence.group(1).strip()
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        start, end = text.find("{"), text.rfind("}")
+        if start == -1 or end <= start:
+            raise
+        return json.loads(text[start : end + 1])
+
+
 def generate_chronicle(activity_data: str, team_mode: bool = False) -> dict:
-    """Generate newspaper content from activity data using OpenAI."""
+    """Generate newspaper content from activity data using Claude."""
     system_prompt = TEAM_SYSTEM_PROMPT if team_mode else PERSONAL_SYSTEM_PROMPT
-    response = client.chat.completions.create(
-        model=OPENAI_MODEL,
+    with client.messages.stream(
+        model=ANTHROPIC_MODEL,
+        max_tokens=32000,
+        system=system_prompt,
         messages=[
-            {"role": "system", "content": system_prompt},
             {"role": "user", "content": GENERATION_PROMPT.format(activity_data=activity_data)},
         ],
-        response_format={"type": "json_object"},
-        temperature=0.8,
-    )
+    ) as stream:
+        response = stream.get_final_message()
 
-    content = response.choices[0].message.content
-    return json.loads(content)
+    if response.stop_reason == "refusal":
+        raise RuntimeError("Claude hat die Anfrage abgelehnt.")
+    if response.stop_reason == "max_tokens":
+        raise RuntimeError("Claude-Antwort wurde bei max_tokens abgeschnitten.")
+
+    content = "".join(b.text for b in response.content if b.type == "text")
+    return _parse_json(content)
