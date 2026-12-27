@@ -7,7 +7,10 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
-RUN mkdir -p /app/output && chmod +x /app/entrypoint.sh
+# Without root. The volume on /app/output has to belong to uid 1000 on the host too.
+RUN useradd --uid 1000 --create-home app \
+    && mkdir -p /app/output && chown app:app /app/output && chmod +x /app/entrypoint.sh
+USER app
 
 EXPOSE 8080
 
